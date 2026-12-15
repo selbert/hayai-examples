@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Open Liberty server configuration for the Hayai MicroProfile example.
+
+  Copy this file to your Liberty server directory
+  (usr/servers/<server-name>/server.xml), copy the built WAR
+  (target/hayai-example-microprofile.war) into usr/servers/<server-name>/apps/,
+  export the HAYAI_* environment variables (see README.md), and run
+  bin/server run <server-name>. The demo endpoints are then at
+  http://localhost:9080/example/formats etc.
+
+  The same WAR should run on any MicroProfile 7.1 / Jakarta EE 10 runtime;
+  only this file is Liberty-specific.
+-->
+<server description="Hayai MicroProfile example">
+
+    <featureManager>
+        <!-- Eclipse MicroProfile 7.1: Rest Client, Config, CDI integration,
+             JWT Authentication (not used here -- that spec verifies
+             incoming tokens; MicroProfile has no OIDC client spec for
+             acquiring outgoing ones, see TokenProvider), etc. -->
+        <feature>microProfile-7.1</feature>
+        <!-- Jakarta EE 10 platform: Jakarta REST, CDI, JSON-B/JSON-P, ...
+             MicroProfile 7.1 is aligned with Jakarta EE 10, so the two
+             feature sets are compatible; the full platform feature makes
+             sure every Jakarta API this example uses is present. -->
+        <feature>jakartaee-10.0</feature>
+    </featureManager>
+
+    <httpEndpoint id="defaultHttpEndpoint" host="*" httpPort="9080"/>
+
+    <!-- Outbound HTTPS to auth.hayai.ch / app.hayai.ch must trust the
+         public CA certificates. trustDefaultCerts="true" makes Liberty
+         use the JDK's default truststore for that. For a production
+         deployment, configure an explicit truststore instead of relying
+         on the JDK defaults. -->
+    <ssl id="defaultSSLConfig" trustDefaultCerts="true"/>
+
+    <!-- Context root "/" so the demo endpoints are /example/... as in the
+         README. The location must match the WAR file name in apps/
+         (Maven finalName in pom.xml). -->
+    <webApplication id="hayai-example-microprofile"
+                    location="hayai-example-microprofile.war"
+                    contextRoot="/"/>
+
+    <logging consoleLogLevel="INFO"/>
+</server>

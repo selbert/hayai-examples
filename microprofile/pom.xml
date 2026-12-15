@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>ch.hayai</groupId>
+    <artifactId>hayai-example-microprofile</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>war</packaging>
+    <name>Hayai Example Client (Eclipse MicroProfile)</name>
+    <description>Sample pure Eclipse MicroProfile 7.1 client that authenticates to the
+        Hayai API with a per-tenant service-account app password: the password is
+        exchanged for a short-lived JWT through a typed MicroProfile Rest Client
+        call (MicroProfile has no OIDC client specification), the JWT is cached
+        until shortly before expiry, and a ClientRequestFilter attaches it as a
+        Bearer token to Hayai API calls. No provider client secret is used or
+        needed. Runs on Open Liberty (microProfile-7.1 + jakartaee-10.0).</description>
+
+    <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <microprofile.version>7.1</microprofile.version>
+        <jakartaee.version>10.0.0</jakartaee.version>
+        <junit.version>5.11.4</junit.version>
+        <!-- Test-scope JSON-B implementation (Yasson, which brings the
+             Parsson JSON-P implementation with it), so the token-response
+             mapping can be tested without a server. At runtime the
+             application server provides JSON-B/JSON-P. -->
+        <yasson.version>3.0.3</yasson.version>
+        <compiler-plugin.version>3.13.0</compiler-plugin.version>
+        <resources-plugin.version>3.3.1</resources-plugin.version>
+        <war-plugin.version>3.4.0</war-plugin.version>
+        <surefire-plugin.version>3.2.5</surefire-plugin.version>
+    </properties>
+
+    <dependencies>
+        <!-- Eclipse MicroProfile 7.1 APIs: Rest Client, Config, CDI
+             integration, etc. Provided by the runtime (Open Liberty
+             microProfile-7.1 feature), so nothing is bundled in the WAR. -->
+        <dependency>
+            <groupId>org.eclipse.microprofile</groupId>
+            <artifactId>microprofile</artifactId>
+            <version>${microprofile.version}</version>
+            <type>pom</type>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Jakarta EE 10 APIs used directly: Jakarta REST, CDI, JSON-B.
+             Provided by the runtime (Open Liberty jakartaee-10.0 feature). -->
+        <dependency>
+            <groupId>jakarta.platform</groupId>
+            <artifactId>jakarta.jakartaee-api</artifactId>
+            <version>${jakartaee.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse</groupId>
+            <artifactId>yasson</artifactId>
+            <version>${yasson.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!-- Matches the webApplication location in
+             src/main/liberty/config/server.xml. -->
+        <finalName>hayai-example-microprofile</finalName>
+        <plugins>
+            <plugin>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>${compiler-plugin.version}</version>
+                <configuration>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <plugin>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>${resources-plugin.version}</version>
+            </plugin>
+            <plugin>
+                <artifactId>maven-war-plugin</artifactId>
+                <version>${war-plugin.version}</version>
+                <configuration>
+                    <!-- No web.xml: HayaiApplication (@ApplicationPath) and
+                         beans.xml are enough for Jakarta EE 10. -->
+                    <failOnMissingWebXml>false</failOnMissingWebXml>
+                </configuration>
+            </plugin>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${surefire-plugin.version}</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,32 @@
+<server description="Hayai example - pure Jakarta EE 11">
+
+    <!-- The full Jakarta EE 11 platform. This example only uses CDI, Jakarta
+         REST and JSON-P, so a slimmer feature set (e.g. webProfile-11.0, or
+         cdi-4.1 + restfulWS-4.0 + jsonp-2.1) would also work; jakartaee-11.0
+         is used here to match the "pure Jakarta EE 11" framing. Note there is
+         deliberately no MicroProfile feature. -->
+    <featureManager>
+        <feature>jakartaee-11.0</feature>
+    </featureManager>
+
+    <variable name="default.http.port" defaultValue="9080"/>
+    <variable name="default.https.port" defaultValue="9443"/>
+    <variable name="context.root" defaultValue="/"/>
+
+    <httpEndpoint id="defaultHttpEndpoint"
+                  host="*"
+                  httpPort="${default.http.port}"
+                  httpsPort="${default.https.port}"/>
+
+    <!-- With `mvn liberty:dev` the plugin deploys the WAR from the Maven
+         project (loose application) under this name/context root. For a manual
+         deployment, copy target/hayai-example-jakartaee.war into the server's
+         apps/ directory and use this same server.xml. -->
+    <webApplication location="hayai-example-jakartaee.war"
+                    contextRoot="${context.root}"/>
+
+    <!-- Credentials come from environment variables (HAYAI_CLIENT_ID,
+         HAYAI_SERVICE_ACCOUNT, HAYAI_APP_PASSWORD, ...), read by HayaiConfig.
+         They are intentionally not configured here, so no secret ever lands
+         in this file. -->
+</server>

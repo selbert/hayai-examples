@@ -1,13 +1,18 @@
-# Hayai example client
+# Hayai examples
 
-A minimal [Quarkus 4](https://quarkus.io/) application that calls the
-[Hayai](https://hayai.ch/) document API as a machine client, using
-**plain Quarkus OIDC client support** — the standard
-`quarkus-oidc-client` extension plus its REST client filter. There is no
-Hayai-specific authentication code in this repository, and no custom
-token handling: the whole integration is configuration in
-[`application.properties`](src/main/resources/application.properties) and
-one annotation on the REST client interface.
+Sample machine clients for the [Hayai](https://hayai.ch/) document API,
+one per Java stack. Each example is a small standalone application with
+demo endpoints (`/example/formats`, `/example/detect`,
+`/example/convert`) that proxy to Hayai, so you can try the
+authenticated integration with curl and then copy the authentication
+setup into your own application.
+
+| Example | Stack | Authentication |
+| --- | --- | --- |
+| [`quarkus/`](quarkus/) | Quarkus 4 | Plain `quarkus-oidc-client` configuration plus `@OidcClientFilter`; no token-handling code. |
+| [`jakartaee/`](jakartaee/) | Pure Jakarta EE 11 | Spec-only CDI + Jakarta REST client + JSON-P. Jakarta EE has no standard OAuth2 client-credentials client, so the token exchange is small explicit code. |
+| [`microprofile/`](microprofile/) | Eclipse MicroProfile 7.1 | Typed MicroProfile Rest Client for the token endpoint, MicroProfile Config, CDI, and a client request filter. MicroProfile has no OIDC client specification. |
+| [`springboot/`](springboot/) | Spring Boot 4.2 | Spring Security OAuth2 client-credentials support with one small customization that adds the service-account username and app password to the token request. |
 
 ## How Hayai machine authentication works
 
@@ -44,122 +49,51 @@ it can be rotated or revoked independently of every other customer.
 The returned JWT is then sent as `Authorization: Bearer <jwt>` on Hayai
 API calls, for example `GET https://app.hayai.ch/api/v1/documents/formats`
 or `POST https://app.hayai.ch/api/v1/documents/convert?targetFormat=UBL_2_1`.
-
-Quarkus does all of this for you:
-
-- `quarkus-oidc-client` discovers the token endpoint from the issuer
-  (`https://auth.hayai.ch/application/o/hayai-api/`), performs the grant
-  above, caches the JWT, and re-exchanges the app password before it
-  expires. There is no refresh token in this grant; re-exchanging *is*
-  the refresh, and there is never a token request per document.
-- `@OidcClientFilter` on [`HayaiClient`](src/main/java/ch/hayai/example/HayaiClient.java)
-  attaches the cached JWT to every REST client request.
-
-The one configuration detail worth understanding is how the username and
-app password reach the token request. Quarkus' `client` grant normally
-authenticates with a client secret; Hayai instead identifies the caller
-by username and app password, so they are passed as grant options and
-the secret is deliberately absent:
-
-```properties
-quarkus.oidc-client.auth-server-url=https://auth.hayai.ch/application/o/hayai-api/
-quarkus.oidc-client.client-id=${HAYAI_CLIENT_ID}
-quarkus.oidc-client.grant.type=client
-quarkus.oidc-client.grant-options.client.username=${HAYAI_SERVICE_ACCOUNT}
-quarkus.oidc-client.grant-options.client.password=${HAYAI_APP_PASSWORD}
-quarkus.oidc-client.scopes=hayai:detect,hayai:validate,hayai:parse,hayai:convert
-# deliberately no quarkus.oidc-client.credentials.secret
-```
+Every example caches the JWT and re-exchanges the app password before it
+expires; there is no refresh token in this grant and never a token
+request per document.
 
 Request only the scopes your key is entitled to. Asking for more does
 not grant more: entitlement comes from your key, and an operation your
 key does not include is refused with `403`.
 
-## Run the example
+## Configuration shared by all examples
 
-Prerequisites: JDK 25 and Maven 3.9+.
+All examples read the same environment variables; no secret is ever
+committed:
 
-```bash
-export HAYAI_CLIENT_ID='<client id from API-key creation>'
-export HAYAI_SERVICE_ACCOUNT='<service-account username>'
-export HAYAI_APP_PASSWORD='<app password from your secret store>'
-
-mvn quarkus:dev
-```
-
-Then, in another terminal:
-
-```bash
-# Which formats can Hayai detect, parse and convert?
-curl http://localhost:8080/example/formats
-
-# Detect the format of a document you received:
-curl -X POST --data-binary @invoice.xml http://localhost:8080/example/detect
-
-# Convert it to UBL 2.1:
-curl -X POST --data-binary @invoice.xml \
-  'http://localhost:8080/example/convert?targetFormat=UBL_2_1'
-```
-
-The demo endpoints in
-[`ExampleResource`](src/main/java/ch/hayai/example/ExampleResource.java)
-proxy to Hayai through the authenticated REST client and pass Hayai's
-status code, body and diagnostics back unchanged. That pass-through is
-deliberate: Hayai validation is strict and fail-closed, so an invalid
-document or a conversion that would lose information comes back as
-`422` with explicit diagnostics instead of a silently degraded result.
-Your integration should branch on the status and surface those
-diagnostics, not flatten them into a generic error.
-
-Optional environment variables:
-
-| Variable | Default | Purpose |
+| Variable | Required | Meaning |
 | --- | --- | --- |
-| `HAYAI_API_URL` | `https://app.hayai.ch` | Hayai API base URL (e.g. a customer-hosted deployment). |
-| `HAYAI_AUTH_SERVER_URL` | `https://auth.hayai.ch/application/o/hayai-api/` | Machine issuer of the identity provider. |
-| `HAYAI_SCOPES` | all four operations | Comma-separated scopes to request. |
+| `HAYAI_CLIENT_ID` | yes | OAuth2 client id of the Hayai machine provider. |
+| `HAYAI_SERVICE_ACCOUNT` | yes | Your per-tenant service-account username. |
+| `HAYAI_APP_PASSWORD` | yes | The app password from API-key creation. Inject it from your secret store. |
+| `HAYAI_API_URL` | no | Hayai API base URL (default `https://app.hayai.ch`). |
+| `HAYAI_SCOPES` | no | Comma-separated operation scopes to request. |
 
-## What about browser / user login?
+Each example's README has its exact run instructions. In short:
 
-This example is the machine-to-machine flow, which is how a billing
-platform or a large company's backend integrates with Hayai. Human users
-do not need an OIDC client of their own to use Hayai: they sign in to
-the Hayai web application at [app.hayai.ch](https://app.hayai.ch/)
-directly, where the browser authorization-code flow is already handled.
+```bash
+export HAYAI_CLIENT_ID='<client id>'
+export HAYAI_SERVICE_ACCOUNT='<service-account username>'
+export HAYAI_APP_PASSWORD='<from your secret store>'
+```
 
-Embedding Hayai calls in your own web application *as the signed-in
-user* would require a dedicated OIDC client registration for your
-application (its own redirect URIs and consent), which is a different
-integration from the API key above. If you need that, talk to us —
-do not reuse the machine client id in a browser.
+then start the example of your stack and call
+`curl http://localhost:8080/example/formats` (the Jakarta EE and
+MicroProfile examples run on Open Liberty, port 9080).
 
 ## Security notes
 
-- The app password is a secret. Inject it from your secret store as an
-  environment variable; never commit it, never paste it into a chat or
-  a ticket, and rotate it immediately if it may have been exposed.
-  Creating a second key, switching over, then revoking the old one
-  gives you rotation without downtime.
-- Revoking a key stops new JWTs immediately; JWTs already issued stay
-  valid until their short expiry. Never log `Authorization` headers or
-  token responses.
-- The demo endpoints have no authentication of their own. Run the
-  example locally; do not deploy it as a public proxy holding your key.
-
-## Build and test
-
-```bash
-mvn test       # unit tests; the Hayai client is mocked, no network needed
-mvn package    # runnable jar in target/quarkus-app/
-java -jar target/quarkus-app/quarkus-run.jar
-```
-
-## Layout
-
-```text
-src/main/java/ch/hayai/example/
-  HayaiClient.java      typed REST client; @OidcClientFilter does the auth
-  ExampleResource.java  demo endpoints proxying to Hayai
-src/main/resources/
-  application.properties  all OIDC client configuration, env-driven
-```
+- The demo `/example/*` endpoints intentionally have no authentication
+  of their own. They are a local example, not a service to deploy as-is:
+  anyone who can reach them can spend your Hayai quota.
+- Hayai validation is strict by default. An invalid document, or a
+  conversion that would lose information, is refused with `422` and
+  explicit diagnostics instead of being silently degraded. The examples
+  pass Hayai's status code and body through unchanged so those
+  diagnostics reach your integration.
+- Human users sign in at [app.hayai.ch](https://app.hayai.ch/)
+  directly. Embedding Hayai calls *as the signed-in user* in your own
+  web application would need a dedicated OIDC client registration with
+  its own redirect URIs; do not reuse the machine client id in a
+  browser.
