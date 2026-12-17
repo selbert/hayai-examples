@@ -1,9 +1,10 @@
 # Hayai examples
 
 Sample machine clients for the [Hayai](https://hayai.ch/) document API,
-one per Java stack. Each example is a small standalone application with
+one per stack. Each example is a small standalone application with
 demo endpoints (`/example/formats`, `/example/detect`,
-`/example/convert`) that proxy to Hayai, so you can try the
+`/example/convert`, and in the newer examples also validate, parse,
+preflight and batch) that proxy to Hayai, so you can try the
 authenticated integration with curl and then copy the authentication
 setup into your own application.
 
@@ -13,6 +14,12 @@ setup into your own application.
 | [`jakartaee/`](jakartaee/) | Pure Jakarta EE 11 | Spec-only CDI + Jakarta REST client + JSON-P. Jakarta EE has no standard OAuth2 client-credentials client, so the token exchange is small explicit code. |
 | [`microprofile/`](microprofile/) | Eclipse MicroProfile 7.1 | Typed MicroProfile Rest Client for the token endpoint, MicroProfile Config, CDI, and a client request filter. MicroProfile has no OIDC client specification. |
 | [`springboot/`](springboot/) | Spring Boot 4.2 | Spring Security OAuth2 client-credentials support with one small customization that adds the service-account username and app password to the token request. |
+| [`aspnetcore/`](aspnetcore/) | C# / ASP.NET Core (.NET 8) | Typed `HttpClient` via `IHttpClientFactory`; explicit token exchange with cache and single 401 refresh. |
+| [`nestjs/`](nestjs/) | TypeScript / NestJS (Node 20+) | Global `fetch` in an injectable service; the same service works in plain Node. |
+| [`fastapi/`](fastapi/) | Python / FastAPI | One shared `httpx.AsyncClient`; the client module is framework-free (Django-portable). |
+| [`go/`](go/) | Go 1.23 (standard library only) | One shared `http.Client`; no framework dependency. |
+| [`laravel/`](laravel/) | PHP 8.2 / Laravel 11 | Laravel HTTP client + cache; drop into an existing Laravel application (Symfony shape noted). |
+| [`ktor/`](ktor/) | Kotlin / Ktor (JDK 21) | Ktor CIO client; explicit token exchange with cache and single 401 refresh. |
 
 ## How Hayai machine authentication works
 
@@ -80,7 +87,11 @@ export HAYAI_APP_PASSWORD='<from your secret store>'
 
 then start the example of your stack and call
 `curl http://localhost:8080/example/formats` (the Jakarta EE and
-MicroProfile examples run on Open Liberty, port 9080).
+MicroProfile examples run on Open Liberty, port 9080). Each example's
+README lists its exact prerequisites and run/test commands; the
+non-Java examples also demonstrate validate, parse, preflight and one
+bounded batch conversion, and surface `422` diagnostics (including
+`LOSS_*` warnings) unchanged.
 
 ## Security notes
 
