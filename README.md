@@ -18,10 +18,10 @@ Examples are grouped first by programming language, then by framework:
 | Java | [`java/microprofile/`](java/microprofile/) | Eclipse MicroProfile 7.1 | Typed MicroProfile Rest Client for the token endpoint, MicroProfile Config, CDI, and a client request filter. MicroProfile has no OIDC client specification. |
 | Kotlin | [`kotlin/ktor/`](kotlin/ktor/) | Ktor (JDK 21) | Ktor client Auth bearer support for token attachment and 401 refresh; the client-credentials exchange itself is explicit because Ktor has no grant client. |
 | C# | [`csharp/aspnetcore/`](csharp/aspnetcore/) | ASP.NET Core (.NET 8) | Duende.AccessTokenManagement token manager (no client secret, username/password parameters) with typed `HttpClient`; one explicit 401 refresh-and-retry remains because the automatic handler did not force renewal in testing. |
-| TypeScript | [`typescript/nestjs/`](typescript/nestjs/) | NestJS (Node 20+) | Injectable NestJS service using global `fetch`, with token cache and one 401 retry; `openid-client` migration is still pending verification. |
+| TypeScript | [`typescript/nestjs/`](typescript/nestjs/) | NestJS (Node 20+, ESM) | `openid-client` v6 client-credentials grant with `None()` client authentication (no client secret, username/password parameters), manually configured from the token URL instead of discovery; injectable NestJS service keeps the token cache and one 401 retry. |
 | Python | [`python/fastapi/`](python/fastapi/) | FastAPI | Authlib `AsyncOAuth2Client` over HTTPX; the client module remains framework-free (Django-portable). |
 | Go | [`go/x-oauth2/`](go/x-oauth2/) | Go 1.23 | `golang.org/x/oauth2/clientcredentials` token source with the standard-library HTTP client. |
-| PHP | [`php/laravel/`](php/laravel/) | Laravel 11 (PHP 8.2) | League OAuth2 Client for the token grant, Laravel cache for the access token; drop into an existing Laravel application (Symfony shape noted). |
+| PHP | [`php/laravel/`](php/laravel/) | Laravel 12 (PHP 8.2+) | League OAuth2 Client for the token grant, Laravel cache for the access token; drop into an existing Laravel application (Symfony shape noted). |
 
 Quarkus is not the only stack that can do the whole machine-authentication
 flow: Spring Security does it too, and the other ecosystems have mature
@@ -101,7 +101,9 @@ export HAYAI_APP_PASSWORD='<from your secret store>'
 
 then start the example of your stack and call
 `curl http://localhost:8080/example/formats` (the Jakarta EE and
-MicroProfile examples run on Open Liberty, port 9080). Each example's
+MicroProfile examples run on Open Liberty, port 9080; the Laravel
+example's routes carry Laravel's `/api` prefix, so
+`/api/example/formats`). Each example's
 README lists its exact prerequisites and run/test commands; the
 non-Java examples also demonstrate validate, parse, preflight and one
 bounded batch conversion, and surface `422` diagnostics (including

@@ -53,7 +53,7 @@ class HayaiClient
 
     public static function fromConfig(): self
     {
-        return new self(config('hayai'));
+        return new self(config('hayai') ?? []);
     }
 
     private function oauthProvider(): HayaiOAuthProvider

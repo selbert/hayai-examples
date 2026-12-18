@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { test } from 'node:test';
-import { HayaiError, HayaiService } from '../src/hayai.service';
+import { HayaiError, HayaiService } from '../src/hayai.service.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: string) => void;
 
@@ -42,23 +42,115 @@ async function withServers(
 
 const tokenOk: Handler = (_req, res) => {
   res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify({ access_token: 'test-jwt', expires_in: 300 }));
+  // token_type is required by RFC 6749 and openid-client; the real
+  // token endpoint returns it, so the mock must too.
+  res.end(JSON.stringify({ access_token: 'test-jwt', token_type: 'Bearer', expires_in: 300 }));
 };
 
-test('token exchange has no client secret and Bearer is sent', async () => {
+test('token exchange sends the exact form, no client secret, Bearer is sent', async () => {
   let tokenBody = '';
+  let tokenContentType = '';
   let authorization = '';
   await withServers(
-    (req, res, body) => { tokenBody = body; tokenOk(req, res, body); },
+    (req, res, body) => {
+      tokenBody = body;
+      tokenContentType = req.headers['content-type'] ?? '';
+      tokenOk(req, res, body);
+    },
     (req, res) => {
       authorization = req.headers.authorization ?? '';
       res.end('[{"id":"UBL_2_1"}]');
     },
     async (service) => { await service.formats(); },
   );
-  assert.ok(!tokenBody.includes('client_secret'));
-  assert.ok(tokenBody.includes('grant_type=client_credentials'));
+  assert.match(tokenContentType, /^application\/x-www-form-urlencoded/);
+  // Exactly these five fields: grant_type and client_id come from
+  // openid-client (None() client authentication), username, password
+  // and scope are the Hayai service-account parameters. In particular
+  // there is no client_secret.
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(tokenBody)), {
+    grant_type: 'client_credentials',
+    client_id: '<client-id-placeholder>',
+    username: '<service-account-placeholder>',
+    password: '<app-password-placeholder>',
+    scope: 'hayai:detect hayai:convert',
+  });
   assert.equal(authorization, 'Bearer test-jwt');
+});
+
+test('cached token is reused until shortly before expiry', async () => {
+  let tokenCalls = 0;
+  await withServers(
+    (req, res, body) => { tokenCalls++; tokenOk(req, res, body); },
+    (_req, res) => { res.end('[]'); },
+    async (service) => {
+      await service.formats();
+      await service.formats();
+    },
+  );
+  assert.equal(tokenCalls, 1);
+});
+
+test('OAuth token error surfaces status and body as HayaiError', async () => {
+  await withServers(
+    (_req, res) => {
+      res.statusCode = 400;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({
+        error: 'invalid_grant',
+        error_description: 'app password refused',
+      }));
+    },
+    (_req, res) => { res.end('{}'); },
+    async (service) => {
+      await assert.rejects(service.formats(), (error: unknown) => {
+        assert.ok(error instanceof HayaiError);
+        assert.equal(error.status, 400);
+        assert.equal(error.errorCode, 'invalid_grant');
+        assert.deepEqual(JSON.parse(error.body), {
+          error: 'invalid_grant',
+          error_description: 'app password refused',
+        });
+        return true;
+      });
+    },
+  );
+});
+
+test('non-JSON token error surfaces status and raw body as HayaiError', async () => {
+  await withServers(
+    (_req, res) => {
+      res.statusCode = 500;
+      res.setHeader('content-type', 'text/html');
+      res.end('<html>proxy error</html>');
+    },
+    (_req, res) => { res.end('{}'); },
+    async (service) => {
+      await assert.rejects(service.formats(), (error: unknown) => {
+        assert.ok(error instanceof HayaiError);
+        assert.equal(error.status, 500);
+        assert.equal(error.body, '<html>proxy error</html>');
+        return true;
+      });
+    },
+  );
+});
+
+test('clear-text non-loopback token URL is refused before any request', async () => {
+  const service = new HayaiService({
+    clientId: '<client-id-placeholder>',
+    serviceAccount: '<service-account-placeholder>',
+    appPassword: '<app-password-placeholder>',
+    apiUrl: 'https://app.hayai.ch',
+    tokenUrl: 'http://auth.example.invalid/token',
+    scopes: 'hayai:detect',
+  });
+  await assert.rejects(service.formats(), (error: unknown) => {
+    assert.ok(error instanceof HayaiError);
+    assert.equal(error.status, 502);
+    assert.equal(error.errorCode, 'TOKEN_REQUEST_FAILED');
+    return true;
+  });
 });
 
 test('401 refreshes the token exactly once', async () => {
