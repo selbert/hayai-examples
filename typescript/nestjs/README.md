@@ -1,10 +1,17 @@
 # Hayai example client — TypeScript / NestJS (Node 20+)
 
 A minimal NestJS application that calls the
-[Hayai](https://hayai.ch/) document API as a machine client. The
-`HayaiService` uses the global `fetch` (Node 20+), so the same service
-also works in plain Node without NestJS — only the controller/module
-wiring is Nest-specific.
+[Hayai](https://hayai.ch/) document API as a machine client. The token
+exchange uses [`openid-client`](https://github.com/panva/openid-client)
+v6; the document calls use the global `fetch` (Node 20+), so the same
+service also works in plain Node without NestJS — only the
+controller/module wiring is Nest-specific. openid-client v6 is
+ESM-only, so the example is ESM throughout: `"type": "module"` in
+`package.json`, `NodeNext` module resolution in `tsconfig.json`, and
+`.js` extensions on relative imports. If you copy the service into a
+CommonJS application, either convert that application to ESM or load
+openid-client with a dynamic `import()` — a plain `require()` of it
+does not work on Node 20.
 
 ## How Hayai machine authentication works
 
@@ -38,6 +45,35 @@ include is refused with `403`. The JWT is cached until shortly before
 expiry and the app password is re-exchanged to refresh it (this grant
 has no refresh token; never request a token per document). On `401`
 the example refreshes once and retries the call once.
+
+In code, the grant is one openid-client call,
+`client.clientCredentialsGrant(config, { username, password, scope })`,
+where the configuration carries `client.None()` client authentication:
+that is what puts `client_id` (and nothing secret) into the form body,
+while the library adds `grant_type=client_credentials` itself. The
+configuration is built manually from `HAYAI_TOKEN_URL` instead of using
+OIDC discovery, deliberately: the shared example contract provides a
+token endpoint, not an issuer identifier, and the issuer cannot be
+derived from the token URL (Authentik issuer identifiers contain the
+provider slug), so discovery would need a new configuration variable
+plus an extra request that can fail before the grant even starts. The
+manual configuration states exactly what this grant needs — token
+endpoint, client id, no client secret — and nothing here discovers
+metadata or validates an id_token. If your application later needs
+id_token validation, switch to `client.discovery()` with the real
+issuer identifier.
+
+openid-client only talks to HTTPS endpoints by default. The example
+relaxes that only when `HAYAI_TOKEN_URL` is `http://` on a loopback
+host (local development and the mock tests); a clear-text token URL on
+any other host is refused before any request is made, so the app
+password cannot be sent unencrypted by accident. A token-endpoint
+failure surfaces as the same `HayaiError` as a document failure, with
+the HTTP status and body preserved (an OAuth error body such as
+`invalid_grant`, or the raw body of a non-JSON error); a failure with
+no HTTP response at all (timeout, TLS, refused clear-text endpoint)
+becomes a `502` with error code `TOKEN_REQUEST_FAILED`, and the
+underlying library error stays available as the error's `cause`.
 
 ## Configuration
 

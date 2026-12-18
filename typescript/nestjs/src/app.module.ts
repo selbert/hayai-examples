@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { ExampleController } from './example.controller';
-import { HayaiService, settingsFromEnv } from './hayai.service';
+import { ExampleController } from './example.controller.js';
+import { HayaiService, settingsFromEnv } from './hayai.service.js';
 
 @Module({
   controllers: [ExampleController],

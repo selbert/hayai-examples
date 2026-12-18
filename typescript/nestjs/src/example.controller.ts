@@ -2,7 +2,7 @@ import {
   Body, Controller, Get, HttpException, Post, Query, Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { HayaiError, HayaiResponse, HayaiService } from './hayai.service';
+import { HayaiError, HayaiResponse, HayaiService } from './hayai.service.js';
 
 /** Demo endpoints proxying to Hayai. No auth of their own: local example
  * only, anyone who can reach them can spend your Hayai quota. */

@@ -15,7 +15,16 @@ use Illuminate\Http\Response;
  */
 class ExampleController extends Controller
 {
-    public function __construct(private readonly HayaiClient $hayai) {}
+    private readonly HayaiClient $hayai;
+
+    public function __construct()
+    {
+        // HayaiClient takes an array config, so the container cannot
+        // build it unaided; construct it from config/hayai.php. If you
+        // prefer dependency injection, bind HayaiClient in a service
+        // provider (fn () => HayaiClient::fromConfig()) and inject it.
+        $this->hayai = HayaiClient::fromConfig();
+    }
 
     private function proxy(callable $call): Response
     {

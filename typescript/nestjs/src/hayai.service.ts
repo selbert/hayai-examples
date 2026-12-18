@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import * as client from 'openid-client';
 
 /**
  * Hayai machine client. Authentication: the per-tenant service-account
  * username and app password are exchanged for a short-lived Bearer JWT
- * (OAuth2 client_credentials grant). There is deliberately NO provider
- * client secret and NO raw X-Api-Key header; customers never receive a
- * client secret. Uses the global fetch (Node 20+), so the same service
- * works in plain Node without NestJS.
+ * (OAuth2 client_credentials grant) via openid-client. There is
+ * deliberately NO provider client secret and NO raw X-Api-Key header;
+ * customers never receive a client secret. openid-client v6 is
+ * ESM-only, so this example is ESM throughout (`"type": "module"`,
+ * NodeNext resolution, `.js` import specifiers); the document calls
+ * still use the global fetch (Node 20+), so the same service works in
+ * plain Node without NestJS.
  */
 export interface HayaiSettings {
   clientId: string;
@@ -47,8 +51,12 @@ export class HayaiError extends Error {
     readonly body: string,
     readonly errorCode?: string,
     readonly diagnostics: unknown[] = [],
+    cause?: unknown,
   ) {
-    super(`Hayai returned ${status} (${errorCode ?? 'no error code'}): ${body.slice(0, 500)}`);
+    super(
+      `Hayai returned ${status} (${errorCode ?? 'no error code'}): ${body.slice(0, 500)}`,
+      cause === undefined ? undefined : { cause },
+    );
   }
 }
 
@@ -58,12 +66,95 @@ export interface HayaiResponse {
   contentType: string | null;
 }
 
+/**
+ * Build the openid-client configuration from the configured token
+ * endpoint, without discovery. The shared example contract provides a
+ * token URL, not an issuer identifier, and the issuer cannot be derived
+ * from the token URL (Authentik issuers contain the provider slug), so
+ * discovery would need a new configuration variable and an extra
+ * request that can fail before the grant even starts. The manual
+ * Configuration states exactly what this grant needs: the token
+ * endpoint, the client id, and `None()` client authentication (no
+ * client secret; the app password is the credential). `issuer` is the
+ * token URL's origin as an identifier only: nothing here discovers
+ * metadata or validates an id_token, so it is never compared against
+ * anything. If you later need id_token validation, switch to
+ * `client.discovery()` with the real issuer identifier.
+ */
+function tokenClientConfiguration(settings: HayaiSettings): client.Configuration {
+  let tokenUrl: URL;
+  try {
+    tokenUrl = new URL(settings.tokenUrl);
+  } catch {
+    // Fail closed at startup, not on the first document.
+    throw new Error(`HAYAI_TOKEN_URL is not a valid URL: ${settings.tokenUrl}`);
+  }
+  const config = new client.Configuration(
+    {
+      issuer: tokenUrl.origin,
+      token_endpoint: tokenUrl.href,
+      grant_types_supported: ['client_credentials'],
+      token_endpoint_auth_methods_supported: ['none'],
+    },
+    settings.clientId,
+    undefined,
+    // No provider client secret exists to send: None() puts only the
+    // client_id in the form body.
+    client.None(),
+  );
+  config.timeout = 30; // seconds; same bound the document calls use
+  if (tokenUrl.protocol === 'http:'
+      && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(tokenUrl.hostname)) {
+    // openid-client is HTTPS-only by default. Relax that only for a
+    // loopback token endpoint (local development and the mock tests);
+    // a non-loopback http:// token URL stays refused, so the app
+    // password is never sent in clear text by accident.
+    client.allowInsecureRequests(config);
+  }
+  return config;
+}
+
+/**
+ * Surface a token-endpoint failure as a HayaiError with its HTTP status
+ * and body, instead of leaking openid-client error types to callers:
+ * an OAuth error body keeps its status and JSON, a non-conform response
+ * (for example an HTML 500 from a proxy) keeps its status and raw body,
+ * and a failure with no HTTP response at all (timeout, TLS, refused
+ * clear-text endpoint) becomes a 502. The library error stays available
+ * as `cause`.
+ */
+async function tokenError(error: unknown): Promise<HayaiError> {
+  if (error instanceof client.ResponseBodyError) {
+    return new HayaiError(error.status, JSON.stringify(error.cause), error.error, [], error);
+  }
+  if (error instanceof client.WWWAuthenticateChallengeError) {
+    return new HayaiError(
+      error.status, JSON.stringify({ wwwAuthenticate: error.cause }), undefined, [], error);
+  }
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (cause instanceof Response) {
+    const body = cause.bodyUsed ? '' : await cause.text().catch(() => '');
+    return new HayaiError(cause.status, body, undefined, [], error);
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return new HayaiError(
+    502,
+    JSON.stringify({ errorCode: 'TOKEN_REQUEST_FAILED', message }),
+    'TOKEN_REQUEST_FAILED',
+    [],
+    error,
+  );
+}
+
 @Injectable()
 export class HayaiService {
   private token: string | null = null;
   private tokenExpiresAt = 0;
+  private readonly tokenClient: client.Configuration;
 
-  constructor(private readonly settings: HayaiSettings = settingsFromEnv()) {}
+  constructor(private readonly settings: HayaiSettings = settingsFromEnv()) {
+    this.tokenClient = tokenClientConfiguration(settings);
+  }
 
   private async accessToken(forceRefresh = false): Promise<string> {
     // Cache until shortly before expiry; re-exchanging the app password
@@ -71,22 +162,19 @@ export class HayaiService {
     if (!forceRefresh && this.token && Date.now() < this.tokenExpiresAt - 30_000) {
       return this.token;
     }
-    const response = await fetch(this.settings.tokenUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: this.settings.clientId,
+    let payload: client.TokenEndpointResponse;
+    try {
+      // openid-client adds grant_type=client_credentials and, through
+      // None(), client_id; username/password/scope are the Hayai
+      // service-account parameters. Deliberately no client_secret.
+      payload = await client.clientCredentialsGrant(this.tokenClient, {
         username: this.settings.serviceAccount,
         password: this.settings.appPassword,
         scope: this.settings.scopes,
-        // deliberately no client_secret
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const body = await response.text();
-    if (!response.ok) throw new HayaiError(response.status, body);
-    const payload = JSON.parse(body) as { access_token: string; expires_in?: number };
+      });
+    } catch (error) {
+      throw await tokenError(error);
+    }
     this.token = payload.access_token;
     this.tokenExpiresAt = Date.now() + (payload.expires_in ?? 300) * 1000;
     return this.token;

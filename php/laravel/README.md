@@ -1,6 +1,6 @@
-# Hayai example client — PHP / Laravel 11
+# Hayai example client — PHP / Laravel 12
 
-Hayai machine-client code to drop into an existing Laravel 11
+Hayai machine-client code to drop into an existing Laravel 12
 application (the common shape in European SME/ERP and invoicing
 software). The OAuth2 token exchange uses the ecosystem client
 `league/oauth2-client`; document calls use Laravel's HTTP client and
@@ -73,16 +73,40 @@ export HAYAI_APP_PASSWORD='<app password from your secret store>'
 
 ## Run the example
 
-Prerequisites: PHP 8.2+ and an existing Laravel 11 application.
+Prerequisites: PHP 8.2+ and an existing Laravel 12 application
+(`laravel/framework: ^12.0`; the tests need PHPUnit `^11`, which
+Laravel 12 applications already use).
 
 ```bash
 composer require league/oauth2-client
-# copy app/, config/hayai.php and routes/api.php into your Laravel app, then:
+# copy app/, config/hayai.php and routes/api.php into your Laravel app
+# (merge routes/api.php into yours if you already have one), then:
 php artisan serve --port=8080
 ```
 
+One registration step is easy to miss: Laravel 12 does not load
+`routes/api.php` by default. If your `bootstrap/app.php` does not yet
+register API routes, add the `api:` line to its `withRouting(...)`
+call:
+
+```php
+->withRouting(
+    web: __DIR__.'/../routes/web.php',
+    api: __DIR__.'/../routes/api.php',
+    commands: __DIR__.'/../routes/console.php',
+    health: '/up',
+)
+```
+
+(`php artisan install:api` does this too, but it also installs
+Sanctum and creates its own `routes/api.php`, so run it *before*
+copying this example's routes if you use it; the example itself does
+not need Sanctum.) Laravel applies its default `/api` prefix to
+`routes/api.php`, so the demo endpoints below live under
+`/api/example/...`, not `/example/...`.
+
 `composer.json` requires `league/oauth2-client: ^2.7`, which resolves
-to 2.9.x alongside Laravel 11's Guzzle 7 and to 2.10.x in newer
+to 2.9.x alongside Laravel 12's Guzzle 7 and to 2.10.x in newer
 applications on Guzzle 8.
 
 ## Demo endpoints
@@ -94,20 +118,20 @@ anyone who can reach them can spend your Hayai quota.
 
 | Demo endpoint | Hayai call |
 | --- | --- |
-| `GET /example/formats` | `GET /api/v1/documents/formats` |
-| `POST /example/detect` (raw document bytes) | `POST /api/v1/documents/detect` |
-| `POST /example/validate` (raw document bytes) | `POST /api/v1/documents/validate` |
-| `POST /example/parse` (raw document bytes) | `POST /api/v1/documents/parse` |
-| `POST /example/preflight?targetFormat=UBL_2_1` | `POST /api/v1/documents/preflight` |
-| `POST /example/convert?targetFormat=UBL_2_1` | `POST /api/v1/documents/convert/detailed` |
+| `GET /api/example/formats` | `GET /api/v1/documents/formats` |
+| `POST /api/example/detect` (raw document bytes) | `POST /api/v1/documents/detect` |
+| `POST /api/example/validate` (raw document bytes) | `POST /api/v1/documents/validate` |
+| `POST /api/example/parse` (raw document bytes) | `POST /api/v1/documents/parse` |
+| `POST /api/example/preflight?targetFormat=UBL_2_1` | `POST /api/v1/documents/preflight` |
+| `POST /api/example/convert?targetFormat=UBL_2_1` | `POST /api/v1/documents/convert/detailed` |
 
 ```bash
-curl http://localhost:8080/example/formats
-curl -X POST --data-binary @invoice.xml http://localhost:8080/example/detect
+curl http://localhost:8080/api/example/formats
+curl -X POST --data-binary @invoice.xml http://localhost:8080/api/example/detect
 curl -X POST --data-binary @invoice.xml \
-  'http://localhost:8080/example/preflight?targetFormat=UBL_2_1'
+  'http://localhost:8080/api/example/preflight?targetFormat=UBL_2_1'
 curl -X POST --data-binary @invoice.xml \
-  'http://localhost:8080/example/convert?targetFormat=UBL_2_1'
+  'http://localhost:8080/api/example/convert?targetFormat=UBL_2_1'
 ```
 
 The client class also shows one bounded batch conversion
@@ -139,6 +163,9 @@ only when paying for a possible duplicate execution is acceptable.
 
 ## Build and test
 
+Copy `tests/Feature/HayaiClientTest.php` into your application's
+`tests/Feature/` directory, then:
+
 ```bash
 php artisan test --filter=HayaiClientTest
 ```
@@ -168,7 +195,7 @@ body.
   app password to a browser. Human users sign in at
   [app.hayai.ch](https://app.hayai.ch/) directly.
 - Manual smoke test: with a fresh API key (secret in your password
-  manager only), start the example and call `/example/formats`, then
+  manager only), start the example and call `/api/example/formats`, then
   detect/convert a sample document. Until that has been done for your
   tenant, treat the example as unverified against your deployment.
 
