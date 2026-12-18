@@ -8,18 +8,32 @@ preflight and batch) that proxy to Hayai, so you can try the
 authenticated integration with curl and then copy the authentication
 setup into your own application.
 
-| Example | Stack | Authentication |
-| --- | --- | --- |
-| [`quarkus/`](quarkus/) | Quarkus 4 | Plain `quarkus-oidc-client` configuration plus `@OidcClientFilter`; no token-handling code. |
-| [`jakartaee/`](jakartaee/) | Pure Jakarta EE 11 | Spec-only CDI + Jakarta REST client + JSON-P. Jakarta EE has no standard OAuth2 client-credentials client, so the token exchange is small explicit code. |
-| [`microprofile/`](microprofile/) | Eclipse MicroProfile 7.1 | Typed MicroProfile Rest Client for the token endpoint, MicroProfile Config, CDI, and a client request filter. MicroProfile has no OIDC client specification. |
-| [`springboot/`](springboot/) | Spring Boot 4.2 | Spring Security OAuth2 client-credentials support with one small customization that adds the service-account username and app password to the token request. |
-| [`aspnetcore/`](aspnetcore/) | C# / ASP.NET Core (.NET 8) | Typed `HttpClient` via `IHttpClientFactory`; explicit token exchange with cache and single 401 refresh. |
-| [`nestjs/`](nestjs/) | TypeScript / NestJS (Node 20+) | Global `fetch` in an injectable service; the same service works in plain Node. |
-| [`fastapi/`](fastapi/) | Python / FastAPI | One shared `httpx.AsyncClient`; the client module is framework-free (Django-portable). |
-| [`go/`](go/) | Go 1.23 (standard library only) | One shared `http.Client`; no framework dependency. |
-| [`laravel/`](laravel/) | PHP 8.2 / Laravel 11 | Laravel HTTP client + cache; drop into an existing Laravel application (Symfony shape noted). |
-| [`ktor/`](ktor/) | Kotlin / Ktor (JDK 21) | Ktor CIO client; explicit token exchange with cache and single 401 refresh. |
+Examples are grouped first by programming language, then by framework:
+
+| Language | Example | Stack | Authentication |
+| --- | --- | --- | --- |
+| Java | [`java/quarkus/`](java/quarkus/) | Quarkus 4 | Plain `quarkus-oidc-client` configuration plus `@OidcClientFilter`; no token-handling code. |
+| Java | [`java/springboot/`](java/springboot/) | Spring Boot 4.2 | Spring Security OAuth2 client-credentials support with one small customization that adds the service-account username and app password to the token request. |
+| Java | [`java/jakartaee/`](java/jakartaee/) | Pure Jakarta EE 11 | Spec-only CDI + Jakarta REST client + JSON-P. Jakarta EE has no standard OAuth2 client-credentials client, so the token exchange is small explicit code. |
+| Java | [`java/microprofile/`](java/microprofile/) | Eclipse MicroProfile 7.1 | Typed MicroProfile Rest Client for the token endpoint, MicroProfile Config, CDI, and a client request filter. MicroProfile has no OIDC client specification. |
+| Kotlin | [`kotlin/ktor/`](kotlin/ktor/) | Ktor (JDK 21) | Ktor client Auth bearer support for token attachment and 401 refresh; the client-credentials exchange itself is explicit because Ktor has no grant client. |
+| C# | [`csharp/aspnetcore/`](csharp/aspnetcore/) | ASP.NET Core (.NET 8) | Duende.AccessTokenManagement token manager (no client secret, username/password parameters) with typed `HttpClient`; one explicit 401 refresh-and-retry remains because the automatic handler did not force renewal in testing. |
+| TypeScript | [`typescript/nestjs/`](typescript/nestjs/) | NestJS (Node 20+) | Injectable NestJS service using global `fetch`, with token cache and one 401 retry; `openid-client` migration is still pending verification. |
+| Python | [`python/fastapi/`](python/fastapi/) | FastAPI | Authlib `AsyncOAuth2Client` over HTTPX; the client module remains framework-free (Django-portable). |
+| Go | [`go/x-oauth2/`](go/x-oauth2/) | Go 1.23 | `golang.org/x/oauth2/clientcredentials` token source with the standard-library HTTP client. |
+| PHP | [`php/laravel/`](php/laravel/) | Laravel 11 (PHP 8.2) | League OAuth2 Client for the token grant, Laravel cache for the access token; drop into an existing Laravel application (Symfony shape noted). |
+
+Quarkus is not the only stack that can do the whole machine-authentication
+flow: Spring Security does it too, and the other ecosystems have mature
+OAuth2/OIDC client libraries. The difference is how much is built into the
+framework itself. Quarkus and Spring provide the client, token cache,
+refresh/re-exchange and request attachment as framework facilities. NestJS,
+FastAPI, Go and Laravel use their ecosystem OAuth2 client for the grant and
+keep a small amount of application code for caching or 401 retry where the
+library does not own that lifecycle. Jakarta EE and MicroProfile have no
+standard outgoing OAuth2 client-credentials client, so those examples keep
+the exchange explicit rather than pretending an incoming-login OIDC mechanism
+or JWT verification library can obtain the token.
 
 ## How Hayai machine authentication works
 

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>ch.hayai</groupId>
+    <artifactId>hayai-example-jakartaee</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>war</packaging>
+
+    <name>Hayai example - pure Jakarta EE 11</name>
+    <description>Calls the Hayai e-invoice API from a plain Jakarta EE 11 WAR:
+        CDI + Jakarta REST client + JSON-P only. No MicroProfile, no Quarkus, no Spring.</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>25</maven.compiler.release>
+        <jakartaee.version>11.0.0</jakartaee.version>
+        <junit.version>5.14.5</junit.version>
+        <parsson.version>1.1.9</parsson.version>
+        <resteasy.version>7.0.1.Final</resteasy.version>
+        <liberty.plugin.version>3.12.5</liberty.plugin.version>
+        <openliberty.version>26.0.0.11</openliberty.version>
+    </properties>
+
+    <dependencies>
+        <!-- The whole Jakarta EE 11 platform API, provided by the server at runtime.
+             This is the ONLY compile-scope dependency. -->
+        <dependency>
+            <groupId>jakarta.platform</groupId>
+            <artifactId>jakarta.jakartaee-api</artifactId>
+            <version>${jakartaee.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Test scope only: the tests run without a server, so they need a JSON-P
+             implementation (Parsson) and a Jakarta REST RuntimeDelegate (RESTEasy core,
+             used only so Response.status(...).build() works in unit tests). Neither
+             ends up in the WAR. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.parsson</groupId>
+            <artifactId>parsson</artifactId>
+            <version>${parsson.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jboss.resteasy</groupId>
+            <artifactId>resteasy-core</artifactId>
+            <version>${resteasy.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>hayai-example-jakartaee</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <version>3.4.0</version>
+                <configuration>
+                    <!-- No web.xml: Jakarta REST is bootstrapped from the
+                         @ApplicationPath class, CDI from WEB-INF/beans.xml. -->
+                    <failOnMissingWebXml>false</failOnMissingWebXml>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.3</version>
+            </plugin>
+
+            <!-- Optional convenience for running on Open Liberty: `mvn liberty:dev`
+                 downloads the pinned Open Liberty kernel, installs the jakartaee-11.0
+                 feature declared in src/main/liberty/config/server.xml and deploys
+                 this WAR. The plugin is not bound to the normal build lifecycle, so
+                 `mvn package` still just produces a plain WAR for any Jakarta EE 11
+                 server (Open Liberty, WildFly, GlassFish, ...). -->
+            <plugin>
+                <groupId>io.openliberty.tools</groupId>
+                <artifactId>liberty-maven-plugin</artifactId>
+                <version>${liberty.plugin.version}</version>
+                <configuration>
+                    <runtimeArtifact>
+                        <groupId>io.openliberty</groupId>
+                        <artifactId>openliberty-kernel</artifactId>
+                        <version>${openliberty.version}</version>
+                        <type>zip</type>
+                    </runtimeArtifact>
+                    <serverName>hayaiExampleServer</serverName>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
